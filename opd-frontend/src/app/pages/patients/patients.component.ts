@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -9,398 +9,235 @@ import { ApiService, Patient, Consultation } from '../../services/api.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="patients-page">
-      <div class="page-header">
-        <div>
-          <h1>Patient Registration & Directory</h1>
-          <p>Register new OPD patients and search records by name or phone</p>
-        </div>
-        <button class="btn-primary" (click)="showForm = !showForm">
-          <i [class]="showForm ? 'ri-close-line' : 'ri-user-add-line'"></i>
-          {{ showForm ? 'Close Form' : 'Register Patient' }}
-        </button>
-      </div>
+    <div class="grid-layout">
+      <!-- Left: Register Patient Form -->
+      <section class="panel">
+        <h2>Register Patient</h2>
+        <p class="muted">Add a new OPD patient to the database</p>
 
-      <!-- Toast Feedback -->
-      <div class="toast success" *ngIf="successMsg">
-        <i class="ri-checkbox-circle-line"></i> {{ successMsg }}
-      </div>
-      <div class="toast error" *ngIf="errorMsg">
-        <i class="ri-error-warning-line"></i> {{ errorMsg }}
-      </div>
+        <div class="alert ok" *ngIf="successMsg()">{{ successMsg() }}</div>
+        <div class="alert err" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
-      <!-- Registration Card -->
-      <div class="card form-card" *ngIf="showForm">
-        <h2><i class="ri-user-add-line"></i> New Patient Registration</h2>
-        <form (ngSubmit)="registerPatient()" class="form-grid">
-          <div class="form-group">
-            <label>Full Name *</label>
-            <input type="text" [(ngModel)]="newPatient.name" name="name" placeholder="e.g. Aarav Patel" required>
+        <form (ngSubmit)="registerPatient()" class="stack">
+          <label>
+            <span>Full Name *</span>
+            <input type="text" [(ngModel)]="newPatient.name" name="name" placeholder="e.g. Rohan Patel" required>
+          </label>
+
+          <div class="two-col">
+            <label>
+              <span>Gender *</span>
+              <select [(ngModel)]="newPatient.gender" name="gender" required>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label>
+              <span>Age *</span>
+              <input type="number" [(ngModel)]="newPatient.age" name="age" min="0" max="130" required>
+            </label>
           </div>
-          <div class="form-group">
-            <label>Gender *</label>
-            <select [(ngModel)]="newPatient.gender" name="gender" required>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Age (Years) *</label>
-            <input type="number" [(ngModel)]="newPatient.age" name="age" min="0" max="130" placeholder="e.g. 32" required>
-          </div>
-          <div class="form-group">
-            <label>Phone Number *</label>
+
+          <label>
+            <span>Phone Number *</span>
             <input type="tel" [(ngModel)]="newPatient.phone" name="phone" placeholder="e.g. 9876543210" required>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn-primary" [disabled]="submitting">
-              <i class="ri-save-line"></i> {{ submitting ? 'Saving...' : 'Save Patient' }}
-            </button>
-          </div>
-        </form>
-      </div>
+          </label>
 
-      <!-- Search + Patient List -->
-      <div class="card">
-        <div class="card-toolbar">
-          <div class="search-box">
-            <i class="ri-search-line"></i>
-            <input
-              type="text"
-              [(ngModel)]="searchQuery"
-              (ngModelChange)="onSearch()"
-              placeholder="Search patient by name or phone number..."
-            >
-            <button class="clear-btn" *ngIf="searchQuery" (click)="searchQuery = ''; onSearch()">
-              <i class="ri-close-line"></i>
-            </button>
+          <button type="submit" class="btn-indigo" [disabled]="submitting()">
+            {{ submitting() ? 'Saving...' : 'Save Patient' }}
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Patient Directory + Search -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Patients ({{ patients().length }})</h2>
+            <p class="muted">Search by name or phone number</p>
           </div>
-          <span class="count-pill">{{ patients.length }} Patients</span>
+          <input
+            type="text"
+            class="search-input"
+            [(ngModel)]="searchQuery"
+            (ngModelChange)="loadPatients()"
+            placeholder="Search name or phone..."
+          >
         </div>
 
-        <div class="table-wrapper">
-          <table *ngIf="patients.length > 0">
+        <div class="table-scroll">
+          <table *ngIf="patients().length > 0">
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Patient</th>
-                <th>Gender</th>
-                <th>Age</th>
+                <th>Name</th>
+                <th>Gender / Age</th>
                 <th>Phone</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let p of patients">
-                <td class="id-col">#{{ p.id }}</td>
-                <td>
-                  <div class="patient-cell">
-                    <div class="avatar">{{ p.name.charAt(0).toUpperCase() }}</div>
-                    <span class="name">{{ p.name }}</span>
-                  </div>
-                </td>
-                <td>
-                  <span class="gender-pill" [class.female]="p.gender === 'Female'">{{ p.gender }}</span>
-                </td>
-                <td>{{ p.age }} yrs</td>
-                <td class="phone-col"><i class="ri-phone-line"></i> {{ p.phone }}</td>
-                <td>
-                  <div class="row-actions">
-                    <button class="btn-sm outline" (click)="viewHistory(p)">
-                      <i class="ri-file-list-3-line"></i> History
-                    </button>
-                    <button class="btn-sm accent" (click)="bookForPatient(p)">
-                      <i class="ri-calendar-event-line"></i> Book OPD
-                    </button>
-                  </div>
+              <tr *ngFor="let p of patients()">
+                <td class="mono">#{{ p.id }}</td>
+                <td><strong>{{ p.name }}</strong></td>
+                <td>{{ p.gender }}, {{ p.age }}y</td>
+                <td class="mono">{{ p.phone }}</td>
+                <td class="actions">
+                  <button class="btn-lite" (click)="viewHistory(p)">History</button>
+                  <button class="btn-outline" (click)="bookForPatient(p)">Book OPD</button>
                 </td>
               </tr>
             </tbody>
           </table>
 
-          <div class="empty-state" *ngIf="patients.length === 0">
-            <i class="ri-user-search-line"></i>
-            <p>No patients found{{ searchQuery ? ' matching "' + searchQuery + '"' : '' }}</p>
-          </div>
+          <p class="empty" *ngIf="patients().length === 0">No patients found.</p>
         </div>
-      </div>
+      </section>
+    </div>
 
-      <!-- Patient Consultation History Modal -->
-      <div class="modal-backdrop" *ngIf="selectedPatient" (click)="selectedPatient = null">
-        <div class="modal-card" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h3>{{ selectedPatient.name }} — Consultation History</h3>
-              <p>{{ selectedPatient.gender }}, {{ selectedPatient.age }} yrs • {{ selectedPatient.phone }}</p>
-            </div>
-            <button class="close-modal" (click)="selectedPatient = null"><i class="ri-close-line"></i></button>
+    <!-- Simple History Drawer -->
+    <div class="modal-bg" *ngIf="selectedPatient()" (click)="selectedPatient.set(null)">
+      <div class="modal-box" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <div>
+            <h3>{{ selectedPatient()?.name }} — Past Consultations</h3>
+            <p class="muted">{{ selectedPatient()?.gender }}, {{ selectedPatient()?.age }} yrs • {{ selectedPatient()?.phone }}</p>
           </div>
-          <div class="modal-body">
-            <div class="history-item" *ngFor="let c of patientConsultations">
-              <div class="history-top">
-                <strong>{{ c.appointment.doctorName }}</strong>
-                <span class="dept-tag">{{ c.appointment.department }}</span>
-                <span class="date-tag">{{ c.completedAt | date:'medium' }}</span>
-              </div>
-              <div class="vitals-row">
-                <span><i class="ri-heart-pulse-line"></i> BP: <strong>{{ c.bp }}</strong></span>
-                <span><i class="ri-temp-hot-line"></i> Temp: <strong>{{ c.temperature }}</strong></span>
-                <span *ngIf="c.pulse"><i class="ri-pulse-line"></i> Pulse: <strong>{{ c.pulse }}</strong></span>
-              </div>
-              <p class="notes">{{ c.notes }}</p>
+          <button class="btn-lite" (click)="selectedPatient.set(null)">Close</button>
+        </div>
+        <div class="modal-list">
+          <div class="history-card" *ngFor="let c of patientHistory()">
+            <div class="history-row">
+              <strong>{{ c.appointment.doctorName }}</strong>
+              <span class="tag">{{ c.appointment.department }}</span>
+              <span class="muted small">{{ c.completedAt | date:'medium' }}</span>
             </div>
-            <div class="empty-state" *ngIf="patientConsultations.length === 0">
-              <i class="ri-file-unknow-line"></i>
-              <p>No completed consultations recorded for this patient yet.</p>
+            <div class="vitals">
+              <span>BP: <b>{{ c.bp }}</b></span>
+              <span>Temp: <b>{{ c.temperature }}</b></span>
+              <span *ngIf="c.pulse">Pulse: <b>{{ c.pulse }}</b></span>
             </div>
+            <p>{{ c.notes }}</p>
           </div>
+          <p class="empty" *ngIf="patientHistory().length === 0">No completed consultations yet.</p>
         </div>
       </div>
     </div>
   `,
   styles: [`
-    .patients-page { max-width: 1200px; }
-
-    .page-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      gap: 16px;
-      flex-wrap: wrap;
+    .grid-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 20px;
+      align-items: start;
     }
-
-    .page-header h1 { font-size: 1.5rem; font-weight: 700; color: var(--text); }
-    .page-header p { color: var(--text-secondary); font-size: 0.9rem; }
-
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 20px;
-      background: linear-gradient(135deg, var(--primary), var(--primary-light));
-      color: white;
-      border-radius: var(--radius);
-      font-weight: 600;
-      font-size: 0.9rem;
-    }
-    .btn-primary:hover:not(:disabled) {
-      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35);
-      transform: translateY(-1px);
-    }
-
-    .toast {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 18px;
-      border-radius: var(--radius);
-      margin-bottom: 20px;
-      font-weight: 500;
-      font-size: 0.9rem;
-    }
-    .toast.success { background: rgba(34, 197, 94, 0.12); color: #15803d; border: 1px solid rgba(34, 197, 94, 0.25); }
-    .toast.error { background: rgba(239, 68, 68, 0.12); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.25); }
-
-    .card {
+    .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      margin-bottom: 24px;
-      overflow: hidden;
+      border-radius: var(--radius);
+      padding: 20px;
     }
+    h2 { font-size: 17px; font-weight: 700; margin-bottom: 2px; }
+    .muted { color: var(--text-muted); font-size: 13px; margin-bottom: 14px; }
+    .small { font-size: 12px; margin-left: auto; }
 
-    .form-card { padding: 24px; }
-    .form-card h2 {
-      font-size: 1.1rem;
-      font-weight: 600;
-      margin-bottom: 18px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--primary-dark);
-    }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      align-items: end;
-    }
-
-    .form-group label {
-      display: block;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 6px;
-    }
-
-    .form-group input, .form-group select {
-      width: 100%;
-      padding: 10px 14px;
-      border: 1.5px solid var(--border);
-      border-radius: var(--radius-sm);
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    label span { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+    input, select {
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
       background: var(--bg);
       color: var(--text);
     }
-    .form-group input:focus, .form-group select:focus {
-      border-color: var(--primary);
-      background: white;
-    }
+    input:focus, select:focus { outline: 2px solid var(--indigo-soft); border-color: var(--indigo); background: #fff; }
 
-    .card-toolbar {
+    .btn-indigo {
+      padding: 10px 16px;
+      background: var(--indigo);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .btn-indigo:hover:not(:disabled) { background: var(--indigo-hover); }
+    .btn-indigo:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .panel-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 18px 24px;
-      border-bottom: 1px solid var(--border);
-      gap: 16px;
+      gap: 12px;
       flex-wrap: wrap;
+      margin-bottom: 12px;
     }
+    .panel-head .muted { margin-bottom: 0; }
+    .search-input { width: 240px; }
 
-    .search-box {
-      flex: 1;
-      max-width: 420px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--bg);
-      border: 1.5px solid var(--border);
-      border-radius: var(--radius);
-      padding: 8px 14px;
-    }
-    .search-box:focus-within { border-color: var(--primary); background: white; }
-    .search-box i { color: var(--text-muted); }
-    .search-box input { flex: 1; border: none; background: none; color: var(--text); }
-    .clear-btn { background: none; color: var(--text-muted); padding: 2px; }
-
-    .count-pill {
-      padding: 6px 14px;
-      background: var(--primary-50);
-      color: var(--primary-dark);
-      border-radius: 999px;
-      font-weight: 600;
-      font-size: 0.82rem;
-    }
-
-    .table-wrapper { overflow-x: auto; }
+    .table-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th {
-      text-align: left;
-      padding: 12px 20px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      color: var(--text-secondary);
-      background: var(--surface-hover);
+      text-align: left; font-size: 12px; text-transform: uppercase;
+      color: var(--text-muted); padding: 10px 12px;
+      border-bottom: 2px solid var(--border);
     }
-    td { padding: 14px 20px; border-top: 1px solid var(--border); font-size: 0.92rem; }
-    tr:hover td { background: var(--surface-hover); }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .mono { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+    .actions { display: flex; gap: 6px; }
 
-    .id-col { color: var(--text-muted); font-weight: 600; }
-    .patient-cell { display: flex; align-items: center; gap: 10px; }
-    .avatar {
-      width: 34px; height: 34px;
-      border-radius: 50%;
-      background: var(--primary-100);
-      color: var(--primary-dark);
+    .btn-lite {
+      padding: 5px 10px; border-radius: 6px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); font-size: 12.5px; font-weight: 600;
+    }
+    .btn-outline {
+      padding: 5px 10px; border-radius: 6px;
+      background: var(--indigo-soft); border: 1px solid #c7d2fe;
+      color: var(--indigo); font-size: 12.5px; font-weight: 600;
+    }
+
+    .alert { padding: 9px 12px; border-radius: 7px; font-size: 13px; font-weight: 500; margin-bottom: 12px; }
+    .alert.ok { background: var(--green-soft); color: var(--green); }
+    .alert.err { background: var(--red-soft); color: var(--red); }
+    .empty { text-align: center; color: var(--text-muted); padding: 28px 0; font-size: 14px; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4);
       display: flex; align-items: center; justify-content: center;
-      font-weight: 700;
+      padding: 20px; z-index: 100;
     }
-    .name { font-weight: 600; }
+    .modal-box {
+      background: #fff; border-radius: var(--radius);
+      width: 100%; max-width: 560px; max-height: 80vh;
+      display: flex; flex-direction: column; padding: 20px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px; }
+    .modal-list { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .history-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .history-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .tag { background: var(--indigo-soft); color: var(--indigo); font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+    .vitals { display: flex; gap: 14px; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
 
-    .gender-pill {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      background: rgba(59, 130, 246, 0.1);
-      color: #2563eb;
+    @media (max-width: 860px) {
+      .grid-layout { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
     }
-    .gender-pill.female {
-      background: rgba(236, 72, 153, 0.1);
-      color: #db2777;
-    }
-
-    .phone-col { color: var(--text-secondary); white-space: nowrap; }
-    .row-actions { display: flex; gap: 8px; }
-    .btn-sm {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 6px 12px;
-      border-radius: var(--radius-sm);
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-    .btn-sm.outline {
-      background: white;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    .btn-sm.outline:hover { border-color: var(--primary); color: var(--primary); }
-    .btn-sm.accent { background: var(--primary-50); color: var(--primary-dark); }
-    .btn-sm.accent:hover { background: var(--primary-100); }
-
-    .empty-state { padding: 48px 24px; text-align: center; color: var(--text-muted); }
-    .empty-state i { font-size: 2.4rem; display: block; margin-bottom: 10px; }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(15, 23, 42, 0.5);
-      backdrop-filter: blur(4px);
-      display: flex; align-items: center; justify-content: center;
-      padding: 20px; z-index: 200;
-    }
-    .modal-card {
-      background: white;
-      border-radius: var(--radius-lg);
-      width: 100%; max-width: 640px;
-      max-height: 85vh; display: flex; flex-direction: column;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.2);
-    }
-    .modal-header {
-      padding: 20px 24px;
-      border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: flex-start;
-    }
-    .modal-header h3 { font-size: 1.15rem; font-weight: 700; }
-    .modal-header p { font-size: 0.85rem; color: var(--text-secondary); }
-    .close-modal { background: none; font-size: 1.4rem; color: var(--text-muted); }
-    .modal-body { padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-
-    .history-item {
-      padding: 16px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--bg);
-    }
-    .history-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    .dept-tag {
-      padding: 2px 10px; border-radius: 999px;
-      background: var(--primary-100); color: var(--primary-dark);
-      font-size: 0.75rem; font-weight: 600;
-    }
-    .date-tag { margin-left: auto; font-size: 0.78rem; color: var(--text-muted); }
-    .vitals-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.85rem; margin-bottom: 8px; color: var(--text-secondary); }
-    .vitals-row i { color: var(--primary); }
-    .notes { font-size: 0.9rem; color: var(--text); }
   `]
 })
 export class PatientsComponent implements OnInit {
-  patients: Patient[] = [];
-  searchQuery = '';
-  showForm = true;
-  submitting = false;
-  successMsg = '';
-  errorMsg = '';
+  patients = signal<Patient[]>([]);
+  submitting = signal(false);
+  successMsg = signal('');
+  errorMsg = signal('');
+  selectedPatient = signal<Patient | null>(null);
+  patientHistory = signal<Consultation[]>([]);
 
+  searchQuery = '';
   newPatient: Patient = { name: '', gender: 'Male', age: 25, phone: '' };
-  selectedPatient: Patient | null = null;
-  patientConsultations: Consultation[] = [];
 
   constructor(private api: ApiService, private router: Router) {}
 
@@ -410,48 +247,44 @@ export class PatientsComponent implements OnInit {
 
   loadPatients() {
     this.api.getPatients(this.searchQuery).subscribe({
-      next: (data) => (this.patients = data),
-      error: () => (this.errorMsg = 'Failed to load patients. Check backend connection.')
+      next: (data) => this.patients.set(data),
+      error: () => this.errorMsg.set('Could not load patients. Ensure backend is running.')
     });
   }
 
-  onSearch() {
-    this.loadPatients();
-  }
-
   registerPatient() {
-    this.errorMsg = '';
-    this.successMsg = '';
+    this.errorMsg.set('');
+    this.successMsg.set('');
     if (!this.newPatient.name.trim() || !this.newPatient.phone.trim()) {
-      this.errorMsg = 'Name and phone number are required.';
+      this.errorMsg.set('Name and phone number are required.');
       return;
     }
-    this.submitting = true;
+    this.submitting.set(true);
     this.api.createPatient(this.newPatient).subscribe({
       next: (saved) => {
-        this.submitting = false;
-        this.successMsg = `Patient "${saved.name}" registered successfully!`;
+        this.submitting.set(false);
+        this.successMsg.set(`Patient "${saved.name}" registered (#${saved.id}).`);
         this.newPatient = { name: '', gender: 'Male', age: 25, phone: '' };
         this.loadPatients();
       },
       error: (err) => {
-        this.submitting = false;
-        this.errorMsg = err.error?.message || 'Error registering patient.';
+        this.submitting.set(false);
+        this.errorMsg.set(err.error?.message || 'Failed to register patient.');
       }
     });
   }
 
-  viewHistory(patient: Patient) {
-    this.selectedPatient = patient;
-    this.patientConsultations = [];
-    if (patient.id) {
-      this.api.getPatientConsultations(patient.id).subscribe({
-        next: (data) => (this.patientConsultations = data)
+  viewHistory(p: Patient) {
+    this.selectedPatient.set(p);
+    this.patientHistory.set([]);
+    if (p.id) {
+      this.api.getPatientConsultations(p.id).subscribe({
+        next: (list) => this.patientHistory.set(list)
       });
     }
   }
 
-  bookForPatient(patient: Patient) {
-    this.router.navigate(['/appointments'], { queryParams: { patientId: patient.id } });
+  bookForPatient(p: Patient) {
+    this.router.navigate(['/appointments'], { queryParams: { patientId: p.id } });
   }
 }

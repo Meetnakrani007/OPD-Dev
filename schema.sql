@@ -1,4 +1,6 @@
--- OPD Mini-Module MySQL Schema
+-- OPD Mini-Module MySQL Database Script
+-- Run in terminal: mysql -u root -p < schema.sql
+
 CREATE DATABASE IF NOT EXISTS opd_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE opd_db;
 
@@ -31,3 +33,20 @@ CREATE TABLE IF NOT EXISTS consultations (
     completed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_consultation_appointment FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
 );
+
+-- Sample Demo Data (inserted only if patients table is empty)
+INSERT INTO patients (name, gender, age, phone)
+SELECT 'Rohan Patel', 'Male', 34, '9876543210'
+WHERE NOT EXISTS (SELECT 1 FROM patients);
+
+INSERT INTO patients (name, gender, age, phone)
+SELECT 'Priya Sharma', 'Female', 28, '9825011223'
+WHERE (SELECT COUNT(*) FROM patients) = 1;
+
+INSERT INTO patients (name, gender, age, phone)
+SELECT 'Karan Verma', 'Male', 46, '9911223344'
+WHERE (SELECT COUNT(*) FROM patients) = 2;
+
+INSERT INTO patients (name, gender, age, phone)
+SELECT 'Ananya Desai', 'Female', 61, '9898776655'
+WHERE (SELECT COUNT(*) FROM patients) = 3;

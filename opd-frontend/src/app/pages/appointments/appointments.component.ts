@@ -1,5 +1,5 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, Patient, Appointment } from '../../services/api.service';
@@ -9,6 +9,11 @@ import { ApiService, Patient, Appointment } from '../../services/api.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
+    <div class="back-bar">
+      <button class="btn-back" (click)="goBack()">
+        <i class="ri-arrow-left-line"></i> Back
+      </button>
+    </div>
     <div class="grid-layout">
       <!-- Left: Book Appointment Form -->
       <section class="panel">
@@ -244,8 +249,13 @@ export class AppointmentsComponent implements OnInit {
   constructor(
     private api: ApiService,
     private route: ActivatedRoute,
-    private router: Router
+    private router: Router,
+    private location: Location
   ) {}
+
+  goBack() {
+    this.location.back();
+  }
 
   ngOnInit() {
     this.setDefaultDateTime();

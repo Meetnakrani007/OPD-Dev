@@ -1,5 +1,5 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService, Patient, Consultation } from '../../services/api.service';
@@ -9,6 +9,11 @@ import { ApiService, Patient, Consultation } from '../../services/api.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
+    <div class="back-bar">
+      <button class="btn-back" (click)="goBack()">
+        <i class="ri-arrow-left-line"></i> Back
+      </button>
+    </div>
     <div class="grid-layout">
       <!-- Left: Register Patient Form -->
       <section class="panel">
@@ -239,7 +244,11 @@ export class PatientsComponent implements OnInit {
   searchQuery = '';
   newPatient: Patient = { name: '', gender: 'Male', age: 25, phone: '' };
 
-  constructor(private api: ApiService, private router: Router) {}
+  constructor(private api: ApiService, private router: Router, private location: Location) {}
+
+  goBack() {
+    this.location.back();
+  }
 
   ngOnInit() {
     this.loadPatients();
